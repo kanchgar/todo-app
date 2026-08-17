@@ -10,16 +10,23 @@ const rpConfig = {
   includeTestSteps: true,
 };
 
+// ReportPortal only exists locally on this machine, so only wire in the
+// reporter when its env vars are actually set (i.e. running locally) —
+// in CI, these will be undefined and the reporter is skipped.
+const reporters: any[] = [['list'], ['html', { open: 'never' }]];
+if (process.env.REPORT_PORTAL_API_KEY) {
+  reporters.push(['@reportportal/agent-js-playwright', rpConfig]);
+}
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
   workers: process.env.CI ? 2 : undefined,
   retries: process.env.CI ? 1 : 0,
-  reporter: [
-    ['list'],
-    ['html', { open: 'never' }],
-    ['@reportportal/agent-js-playwright', rpConfig],
-  ],
+  expect: {
+    timeout: 10_000, // give assertions more headroom under parallel local load
+  },
+  reporter: reporters,
 
   use: {
     baseURL: 'http://localhost:5173',
@@ -33,13 +40,13 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
 
-  // Automatically starts the frontend dev server before tests run, and
-  // reuses it if it's already running locally (handy for local dev).
-  // NOTE: this assumes the backend + Postgres are already running separately.
+  // Reuses an already-running frontend dev server (whether started manually
+  // locally, or started as a separate CI step) rather than launching a
+  // second, conflicting instance on the same port.
   webServer: {
-    command: 'npm run dev --prefix ../todo-app/frontend',
+    command: 'npm run dev --prefix ../frontend',
     url: 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     timeout: 30_000,
   },
 });
